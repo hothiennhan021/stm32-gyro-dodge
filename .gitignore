@@ -1,0 +1,19 @@
+# STM32CubeIDE / Keil Build folders
+Debug/
+Release/
+build/
+bin/
+Objects/
+Listings/
+
+# System files
+.settings/
+.metadata/
+*.launch
+
+# Temporary files
+*.tmp
+*.bak
+*.o
+*.d
+*.su
