@@ -97,6 +97,12 @@ static Player_t player;
 static Fireball_t balls[MAX_FIREBALLS];
 static uint32_t frameCount = 0;
 static int spawnRate = SPAWN_RATE_START;
+/* Màn hình MENU/GAME OVER đã vẽ chưa. Trước đây dùng frameCount làm cờ
+ * (0 / 9999) nên nếu người chơi chết đúng ở frame 9999 thì màn GAME OVER
+ * không bao giờ được vẽ. */
+static int screenDrawn = 0;
+/* Trạng thái nút ở lần đọc trước, để chỉ phản ứng ở cạnh lên (nhấn mới). */
+static GPIO_PinState btnPrev = GPIO_PIN_SET;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -136,6 +142,19 @@ int _write(int file, char *ptr, int len)
     HAL_UART_Transmit(&huart1, (uint8_t*)ptr, (uint16_t)len, 0xFFFF);
     while (__HAL_UART_GET_FLAG(&huart1, UART_FLAG_TC) == RESET) {}
     return len;
+}
+
+/* ================= BUTTON ================= */
+/* Trả về 1 đúng một lần cho mỗi lần nhấn (cạnh lên). Trước đây nút được đọc
+ * theo mức: giữ nút lâu hơn 300 ms khi bắt đầu ván sẽ dùng FLASH ngay frame
+ * đầu, và giữ nút ở màn GAME OVER sẽ bỏ qua MENU rồi vào ván mới luôn.
+ * btnPrev khởi tạo = SET để lần nhấn đang giữ lúc khởi động không bị tính. */
+static int Button_Pressed(void)
+{
+    GPIO_PinState now = HAL_GPIO_ReadPin(BTN_USER_GPIO_Port, BTN_USER_Pin);
+    int pressed = (now == GPIO_PIN_SET && btnPrev == GPIO_PIN_RESET);
+    btnPrev = now;
+    return pressed;
 }
 
 /* ================= GRAPHICS ================= */
@@ -197,7 +216,7 @@ static void Game_Update(void)
     player.vy =  gx * PLAYER_SPEED;
 
     // FLASH
-    if (HAL_GPIO_ReadPin(BTN_USER_GPIO_Port, BTN_USER_Pin) == GPIO_PIN_SET) {
+    if (Button_Pressed()) {
         if (player.flash_timer == 0) {
             float len = sqrtf(player.vx*player.vx + player.vy*player.vy);
             if(len > 0.1f) {
@@ -241,11 +260,15 @@ static void Game_Update(void)
         balls[i].x += balls[i].vx;
         balls[i].y += balls[i].vy;
 
-        // Collision
+        // Collision: dừng xử lý ngay để điểm không còn bị cộng sau khi chết
+        // (trước đây quả cầu vừa trúng vẫn có thể ra biên và +5 điểm, và
+        // nhiều quả trúng cùng frame in "DEAD" nhiều lần).
         if(GetDistSq(player.x, player.y, balls[i].x, balls[i].y) < hitDistSq) {
             currentState = STATE_GAMEOVER;
+            screenDrawn = 0;
             HAL_GPIO_WritePin(LED_RED_GPIO_Port, LED_RED_Pin, GPIO_PIN_SET);
             printf("!!! DEAD !!! Final Score: %lu\r\n", player.score);
+            return;
         }
 
         // Out of Bounds Logic
@@ -261,8 +284,13 @@ static void Game_Update(void)
     if(frameCount % 20 == 0) player.score++;
 
     // Print mỗi 1 giây
-    if(frameCount % 50 == 0) {
-        printf("Score: %lu | GyroX: %.1f | GyroY: %.1f\r\n", player.score, gx, gy);
+    // In số nguyên x10 thay vì %f: project CubeIDE không link -u _printf_float
+    // nên với newlib-nano "%.1f" in ra rỗng.
+    if(frameCount % FPS_EST == 0) {
+        int gx10 = (int)(gx * 10.0f), gy10 = (int)(gy * 10.0f);
+        printf("Score: %lu | GyroX: %s%d.%d | GyroY: %s%d.%d\r\n", player.score,
+               gx10 < 0 ? "-" : "", abs(gx10) / 10, abs(gx10) % 10,
+               gy10 < 0 ? "-" : "", abs(gy10) / 10, abs(gy10) % 10);
     }
 
     frameCount++;
@@ -400,7 +428,7 @@ int main(void)
   while (1)
   {
       if (currentState == STATE_MENU) {
-          if (frameCount == 0) {
+          if (!screenDrawn) {
               BSP_LCD_Clear(C_BG);
               BSP_LCD_SetBackColor(C_BG);
 
@@ -416,15 +444,15 @@ int main(void)
               BSP_LCD_DisplayStringAt(0, 200, (uint8_t*)"PRESS BUTTON", CENTER_MODE);
 
               printf("Status: In Menu\r\n");
-              frameCount = 1;
+              screenDrawn = 1;
           }
 
-          if(HAL_GPIO_ReadPin(BTN_USER_GPIO_Port, BTN_USER_Pin) == GPIO_PIN_SET) {
+          if (Button_Pressed()) {
               Game_Init();
               BSP_LCD_Clear(C_BG);
               currentState = STATE_PLAYING;
-              HAL_Delay(300);
           }
+          HAL_Delay(10);   // nhịp quét nút ~ chống dội
       }
       else if (currentState == STATE_PLAYING) {
           uint32_t start = HAL_GetTick();
@@ -435,7 +463,7 @@ int main(void)
           if(dt < 20) HAL_Delay(20 - dt);
       }
       else if (currentState == STATE_GAMEOVER) {
-          if (frameCount != 9999) {
+          if (!screenDrawn) {
               BSP_LCD_SetBackColor(C_BG);
               BSP_LCD_SetTextColor(LCD_COLOR_RED);
               BSP_LCD_SetFont(&Font24);
@@ -451,14 +479,14 @@ int main(void)
               BSP_LCD_DisplayStringAt(0, 220, (uint8_t*)"Press Button to Retry", CENTER_MODE);
 
               printf("Status: Game Over. Final Score: %lu\r\n", player.score);
-              frameCount = 9999;
+              screenDrawn = 1;
           }
 
-          if(HAL_GPIO_ReadPin(BTN_USER_GPIO_Port, BTN_USER_Pin) == GPIO_PIN_SET) {
+          if (Button_Pressed()) {
               currentState = STATE_MENU;
-              frameCount = 0;
-              HAL_Delay(500);
+              screenDrawn = 0;
           }
+          HAL_Delay(10);
       }
   }
 }
