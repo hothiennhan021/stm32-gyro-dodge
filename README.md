@@ -119,5 +119,24 @@ Dự án này thuộc bài tập môn **Thiết kế hệ thống nhúng** tại
 5.  Mở phần mềm Terminal (như Putty, TeraTerm), chọn cổng COM tương ứng, Baudrate 115200 để xem điểm số.
 6.  Nhấn nút **Đen (Reset)** trên mạch và bắt đầu chơi!
 
+> Project CubeIDE trỏ HAL/CMSIS vào `STM32Cube_FW_F4_V1.28.3` trong thư mục
+> Repository của STM32CubeIDE. Nếu máy bạn để ở chỗ khác, sửa lại đường dẫn
+> trong *Project Properties → C/C++ Build → Settings → Include paths*.
+> Font LCD (`Utilities/Fonts`) đã có sẵn trong repo.
+
+### Build bằng dòng lệnh (không cần CubeIDE)
+
+Cần `arm-none-eabi-gcc` và `make`:
+
+```sh
+make CUBE_F4=/duong/dan/STM32Cube_FW_F4_V1.28.3
+# hoặc dùng các repo HAL/CMSIS của ST trên GitHub:
+make HAL_DIR=../stm32f4xx-hal-driver CMSIS_DEV_DIR=../cmsis-device-f4 \
+     CMSIS_CORE_DIR=../cmsis-core/CMSIS/Core
+```
+
+Kết quả ở `build/gyro_dodge.{elf,bin,hex}`. GitHub Actions (`.github/workflows/build.yml`)
+build lại firmware ở mỗi lần push.
+
 ---
 *Happy Coding & Dodging!*

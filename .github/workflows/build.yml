@@ -1,0 +1,33 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install arm-none-eabi-gcc
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Fetch STM32F4 HAL and CMSIS
+        run: |
+          git clone -q --depth 1 https://github.com/STMicroelectronics/stm32f4xx-hal-driver ../hal
+          git clone -q --depth 1 https://github.com/STMicroelectronics/cmsis-device-f4 ../cmsis-dev
+          git clone -q --depth 1 https://github.com/STMicroelectronics/cmsis-core ../cmsis-core
+
+      - name: Build
+        run: |
+          make -j"$(nproc)" HAL_DIR=../hal CMSIS_DEV_DIR=../cmsis-dev \
+               CMSIS_CORE_DIR=../cmsis-core/CMSIS/Core
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gyro_dodge
+          path: |
+            build/gyro_dodge.elf
+            build/gyro_dodge.bin
+            build/gyro_dodge.hex
