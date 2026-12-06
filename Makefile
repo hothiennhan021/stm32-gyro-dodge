@@ -46,7 +46,7 @@ CFLAGS := $(MCU) $(DEFS) $(INCS) $(OPT) -g3 -std=gnu11 -Wall -Wextra \
           -ffunction-sections -fdata-sections -fstack-usage -MMD -MP
 LDFLAGS := $(MCU) -TSTM32F429ZITX_FLASH.ld --specs=nano.specs --specs=nosys.specs \
            -Wl,--gc-sections -Wl,-Map=$(BUILD)/$(TARGET).map \
-           -Wl,--print-memory-usage -u _printf_float \
+           -Wl,--print-memory-usage \
            -Wl,--start-group -lc -lm -Wl,--end-group
 
 HAL_MODULES := hal hal_cortex hal_rcc hal_rcc_ex hal_gpio hal_dma hal_dma_ex \
